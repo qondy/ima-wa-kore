@@ -5,8 +5,8 @@ import { db } from './firebase';
 import { FocusOption, OptionStatus, Period, Decision, Scores, FocusRef, BlankSlot, SlotTime, SlotResult } from './types';
 import { SCORE_AXES, CATEGORIES, SLOT_TIMES, defaultScores } from './options';
 
-const STATUSES: OptionStatus[] = ['pool', 'hold', 'dropped'];
-const DECISIONS: Decision[] = ['continue', 'swap', 'stop'];
+const STATUSES: OptionStatus[] = ['pool', 'hold', 'dropped', 'done'];
+const DECISIONS: Decision[] = ['continue', 'swap', 'stop', 'done'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -52,6 +52,7 @@ export function subscribeOptions(
         memo: str(data.memo),
         status: STATUSES.includes(data.status) ? data.status : 'pool',
         scores: parseScores(data.scores),
+        doneDate: typeof data.doneDate === 'string' && DATE_RE.test(data.doneDate) ? data.doneDate : null,
         createdAt: millis(data.createdAt),
       });
     });
@@ -81,7 +82,12 @@ export function updateOption(uid: string, id: string, input: OptionInput): Promi
 }
 
 export function setOptionStatus(uid: string, id: string, status: OptionStatus): Promise<void> {
-  return setDoc(optionDoc(uid, id), { status, updatedAt: serverTimestamp() }, { merge: true });
+  return setDoc(optionDoc(uid, id), { status, doneDate: null, updatedAt: serverTimestamp() }, { merge: true });
+}
+
+/** やり終えたものを「対応済」にする（あとから見返せるよう日付を残す） */
+export function completeOption(uid: string, id: string, doneDate: string): Promise<void> {
+  return setDoc(optionDoc(uid, id), { status: 'done', doneDate, updatedAt: serverTimestamp() }, { merge: true });
 }
 
 export function deleteOption(uid: string, id: string): Promise<void> {
@@ -209,6 +215,8 @@ export interface ReviewInput {
   reviewedDate: string;
   /** 「やめる」を選んだ候補（存在するものだけ） */
   dropIds: string[];
+  /** 「完了」を選んだ候補（存在するものだけ） */
+  doneIds: string[];
 }
 
 export async function reviewPeriod(uid: string, periodId: string, input: ReviewInput): Promise<void> {
@@ -221,6 +229,7 @@ export async function reviewPeriod(uid: string, periodId: string, input: ReviewI
     updatedAt: serverTimestamp(),
   }, { merge: true });
   input.dropIds.forEach((id) => batch.set(optionDoc(uid, id), { status: 'dropped', updatedAt: serverTimestamp() }, { merge: true }));
+  input.doneIds.forEach((id) => batch.set(optionDoc(uid, id), { status: 'done', doneDate: input.reviewedDate, updatedAt: serverTimestamp() }, { merge: true }));
   await batch.commit();
 }
 

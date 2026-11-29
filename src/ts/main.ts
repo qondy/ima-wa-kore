@@ -8,7 +8,7 @@ import {
   SLOT_TIMES, SLOT_RESULT_LABEL, FOUND_EXAMPLES, RESET_SUGGEST_COUNT, defaultScores, totalScore,
 } from './options';
 import {
-  subscribeOptions, subscribePeriods, createOption, updateOption, setOptionStatus, deleteOption,
+  subscribeOptions, subscribePeriods, createOption, updateOption, setOptionStatus, completeOption, deleteOption,
   startPeriod, setCheck, reviewPeriod, deletePeriod, releaseOptions, joinFocus,
   subscribeSlots, setSlot, recordSlot, deleteSlot,
 } from './store';
@@ -44,6 +44,8 @@ const holdList = $('hold-list');
 const droppedList = $('dropped-list');
 const countHold = $('count-hold');
 const countDropped = $('count-dropped');
+const doneList = $('done-list');
+const countDone = $('count-done');
 const historyList = $('history-list');
 const historyView = $('history-view');
 const journeyView = $('journey-view');
@@ -202,6 +204,13 @@ const reviewedPeriods = (): Period[] => state.periods.filter((p) => p.status ===
 
 const byStatus = (s: OptionStatus): FocusOption[] => state.options.filter((o) => o.status === s);
 
+/** まだ取り組めるもの（候補・保留）。やめたこと・対応済は選ぶ対象にしない */
+const isOpen = (o: FocusOption): boolean => o.status === 'pool' || o.status === 'hold';
+
+/** 対応済にした日の新しい順 */
+const byDoneDate = (list: FocusOption[]): FocusOption[] =>
+  [...list].sort((a, b) => (b.doneDate ?? '').localeCompare(a.doneDate ?? '') || b.createdAt - a.createdAt);
+
 const byScore = (list: FocusOption[]): FocusOption[] =>
   [...list].sort((a, b) => totalScore(b.scores) - totalScore(a.scores) || b.createdAt - a.createdAt);
 
@@ -279,7 +288,7 @@ function renderNow(): void {
     const box = document.createElement('div');
     box.className = 'empty-cta';
     box.appendChild(iconEl(FOCUS_ICON, 'empty-cta__icon'));
-    const candidates = state.options.filter((o) => o.status !== 'dropped');
+    const candidates = state.options.filter((o) => isOpen(o));
     if (candidates.length === 0) {
       box.appendChild(textEl('p', 'empty-cta__text', 'まずは、気になっていること・やりたいことを全部書き出してみましょう。数が多くても大丈夫です。'));
       box.appendChild(button('＋ 候補を書き出す', 'btn btn--primary btn--lg', () => openOptionModal(null)));
@@ -329,7 +338,15 @@ function renderNow(): void {
     const body = document.createElement('div');
     body.className = 'item-card__body';
     const opt = findOption(f.id);
-    if (opt) body.appendChild(textEl('span', 'item-card__badge', opt.category));
+    const finished = opt?.status === 'done';
+    if (finished) card.classList.add('is-finished');
+    if (opt) {
+      const head = document.createElement('div');
+      head.className = 'item-card__head';
+      head.appendChild(textEl('span', 'item-card__badge', opt.category));
+      if (finished) head.appendChild(textEl('span', 'done-pill', '対応済'));
+      body.appendChild(head);
+    }
     body.appendChild(textEl('p', 'item-card__title', focusTitle(f)));
     const done = doneDays(p, f.id);
     const base = elapsedDays(p, today);
@@ -349,9 +366,20 @@ function renderNow(): void {
       dots.appendChild(dot);
     });
     body.appendChild(dots);
+    if (opt && !over) {
+      const busyOpt = state.pending.has(`option:${opt.id}`);
+      const toggle = finished
+        ? button('対応済を取り消す', 'btn btn--ghost btn--sm', () => changeStatus(opt, 'pool', '対応済を取り消しました'))
+        : button('✓ 完了した', 'btn btn--ghost btn--sm', () => markDone(opt));
+      toggle.disabled = busyOpt;
+      const row = document.createElement('div');
+      row.className = 'focus-card__foot';
+      row.appendChild(toggle);
+      body.appendChild(row);
+    }
     card.appendChild(body);
 
-    if (!over) {
+    if (!over && !finished) {
       const side = document.createElement('div');
       side.className = 'item-card__side';
       const todayOn = p.checks.get(today)?.has(f.id) ?? false;
@@ -685,7 +713,8 @@ function renderJoinModal(): void {
       });
       const body = document.createElement('span');
       body.className = 'pick-item__body';
-      const meta = textEl('span', 'pick-item__meta', `手をつけた日 ${doneDays(p, f.id)}日`);
+      const finished = findOption(f.id)?.status === 'done';
+      const meta = textEl('span', 'pick-item__meta', `${finished ? '対応済・' : ''}手をつけた日 ${doneDays(p, f.id)}日`);
       meta.style.display = 'block';
       body.append(textEl('span', 'pick-item__title', focusTitle(f)), meta);
       label.append(rb, body);
@@ -747,7 +776,8 @@ function optionCard(o: FocusOption, rank: number | null, focusIds: Set<string>):
   const head = document.createElement('div');
   head.className = 'item-card__head';
   head.appendChild(textEl('span', 'item-card__badge', o.category));
-  if (focusIds.has(o.id)) head.appendChild(textEl('span', 'status-pill', 'いま集中中'));
+  if (o.status === 'done') head.appendChild(textEl('span', 'done-pill', o.doneDate ? `${shortLabel(o.doneDate)} 対応済` : '対応済'));
+  else if (focusIds.has(o.id)) head.appendChild(textEl('span', 'status-pill', 'いま集中中'));
   body.appendChild(head);
   body.appendChild(textEl('p', 'item-card__title', o.title));
   body.appendChild(scoreBar(o));
@@ -759,19 +789,24 @@ function optionCard(o: FocusOption, rank: number | null, focusIds: Set<string>):
   actions.className = 'item-card__actions';
   const busy = state.pending.has(`option:${o.id}`);
   const ap = activePeriod();
-  if (ap && !isOver(ap, todayKey()) && !focusIds.has(o.id) && o.status !== 'dropped') {
+  if (ap && !isOver(ap, todayKey()) && !focusIds.has(o.id) && isOpen(o)) {
     const join = button('いまに加える', 'btn btn--primary btn--sm', () => openJoinModal(o.id));
     join.disabled = busy || state.pending.has('join');
     actions.appendChild(join);
   }
   const edit = button('編集', 'btn btn--ghost btn--sm', () => openOptionModal(o.id));
   actions.appendChild(edit);
+  if (isOpen(o)) {
+    const finish = button('✓ 対応済にする', 'btn btn--ghost btn--sm', () => markDone(o));
+    finish.disabled = busy;
+    actions.appendChild(finish);
+  }
   if (o.status === 'pool') {
     const hold = button('いまはやらない', 'btn btn--ghost btn--sm', () => changeStatus(o, 'hold', '「いまはやらない」に移しました'));
     hold.disabled = busy;
     actions.appendChild(hold);
   } else {
-    const back = button('候補に戻す', 'btn btn--ghost btn--sm', () => changeStatus(o, 'pool', '候補に戻しました'));
+    const back = button(o.status === 'done' ? '候補に戻す（取り消し）' : '候補に戻す', 'btn btn--ghost btn--sm', () => changeStatus(o, 'pool', '候補に戻しました'));
     back.disabled = busy;
     actions.appendChild(back);
   }
@@ -795,6 +830,17 @@ function changeStatus(o: FocusOption, status: OptionStatus, message: string): vo
   void withLock(`option:${o.id}`, async () => {
     await setOptionStatus(uid, o.id, status);
     showToast(message);
+  });
+}
+
+/** やり終えたものを「対応済」にする（「対応済」の一覧からいつでも見返せる） */
+function markDone(o: FocusOption): void {
+  if (!state.uid) return;
+  const uid = state.uid;
+  void withLock(`option:${o.id}`, async () => {
+    await completeOption(uid, o.id, todayKey());
+    track('option_done', { from: o.status });
+    showToast('対応済にしました。おつかれさまでした！');
   });
 }
 
@@ -841,6 +887,12 @@ function renderPool(): void {
   droppedList.innerHTML = '';
   droppedList.closest('.section')?.classList.toggle('hidden', dropped.length === 0);
   dropped.forEach((o) => droppedList.appendChild(optionCard(o, null, focusIds)));
+
+  const done = byDoneDate(byStatus('done'));
+  countDone.textContent = done.length ? `（${done.length}）` : '';
+  doneList.innerHTML = '';
+  doneList.closest('.section')?.classList.toggle('hidden', done.length === 0);
+  done.forEach((o) => doneList.appendChild(optionCard(o, null, focusIds)));
 }
 
 // ============================================================
@@ -940,6 +992,7 @@ function snapshotCol(label: string, p: Period, today: string): HTMLElement {
 }
 
 function journeyStatus(j: JourneyItem): [string, string] {
+  if (findOption(j.id)?.status === 'done') return ['対応済', 'done-pill'];
   if (j.active) return ['集中中', 'status-pill'];
   if (j.lastDecision) return [DECISION_LABEL[j.lastDecision], `decision-pill decision-pill--${j.lastDecision}`];
   return ['見直し前', 'status-pill'];
@@ -1175,7 +1228,7 @@ function openStartModal(preselect: string[], lead?: string): void {
     showToast('期間の途中で増やすときは、候補の「いまに加える」から');
     return;
   }
-  const candidates = state.options.filter((o) => o.status !== 'dropped');
+  const candidates = state.options.filter((o) => isOpen(o));
   if (!candidates.length) {
     showToast('まずは候補を書き出しましょう');
     openOptionModal(null);
@@ -1191,7 +1244,7 @@ function openStartModal(preselect: string[], lead?: string): void {
 }
 
 function renderStartModal(): void {
-  const candidates = byScore(state.options.filter((o) => o.status !== 'dropped'));
+  const candidates = byScore(state.options.filter((o) => isOpen(o)));
   const full = state.pickIds.length >= MAX_FOCUS;
   startOptions.innerHTML = '';
   candidates.forEach((o) => {
@@ -1248,7 +1301,7 @@ btnStartSave.addEventListener('click', () => {
   const uid = state.uid;
   const picked = state.pickIds.map((id) => findOption(id)).filter((o): o is FocusOption => Boolean(o));
   const pickedIds = new Set(picked.map((o) => o.id));
-  const rest = state.options.filter((o) => o.status !== 'dropped' && !pickedIds.has(o.id));
+  const rest = state.options.filter((o) => isOpen(o) && !pickedIds.has(o.id));
   const holdRest = inputHoldRest.checked;
   const held = holdRest ? rest : rest.filter((o) => o.status === 'hold');
   const input = {
@@ -1278,7 +1331,11 @@ function openReviewModal(periodId: string): void {
   const p = findPeriod(periodId);
   if (!p) return;
   state.reviewId = p.id;
+  // 期間中に「完了した」にしたものは、最初から「完了」を選んでおく
   state.reviewDecisions = {};
+  p.focus.forEach((f) => {
+    if (findOption(f.id)?.status === 'done') state.reviewDecisions[f.id] = 'done';
+  });
   inputReviewNote.value = '';
   renderReviewModal();
   openOverlay(reviewOverlay);
@@ -1303,7 +1360,7 @@ function renderReviewModal(): void {
     const opts = document.createElement('div');
     opts.className = 'decision-options';
     opts.setAttribute('role', 'radiogroup');
-    (['continue', 'swap', 'stop'] as Decision[]).forEach((d) => {
+    (['continue', 'done', 'swap', 'stop'] as Decision[]).forEach((d) => {
       const on = state.reviewDecisions[f.id] === d;
       const b = document.createElement('button');
       b.type = 'button';
@@ -1325,7 +1382,7 @@ function renderReviewModal(): void {
   });
   const remaining = p.focus.filter((f) => !state.reviewDecisions[f.id]).length;
   btnReviewSave.disabled = remaining > 0 || state.pending.has(`review:${p.id}`);
-  // すべてに「続ける・入れ替える・やめる」を決めると記録できる。あといくつかを見せて迷わないようにする
+  // すべてに「続ける・完了・入れ替える・やめる」を決めると記録できる。あといくつかを見せて迷わないようにする
   btnReviewSave.textContent = remaining > 0 ? `あと${remaining}つ選ぶと記録できます` : '見直しを記録する';
 }
 
@@ -1341,6 +1398,7 @@ btnReviewSave.addEventListener('click', () => {
     note: inputReviewNote.value.trim(),
     reviewedDate: todayKey(),
     dropIds: p.focus.filter((f) => decisions[f.id] === 'stop' && findOption(f.id)).map((f) => f.id),
+    doneIds: p.focus.filter((f) => decisions[f.id] === 'done' && findOption(f.id)).map((f) => f.id),
   };
   void withLock(`review:${p.id}`, async () => {
     await reviewPeriod(uid, p.id, input);

@@ -1,5 +1,5 @@
-/** pool=候補 / hold=いまはやらない（保留） / dropped=やめた */
-export type OptionStatus = 'pool' | 'hold' | 'dropped';
+/** pool=候補 / hold=いまはやらない（保留） / dropped=やめた / done=対応済（やり終えた） */
+export type OptionStatus = 'pool' | 'hold' | 'dropped' | 'done';
 
 /** 集中先を選ぶための5つの観点 */
 export type ScoreKey = 'importance' | 'urgency' | 'excitement' | 'impact' | 'fit';
@@ -15,11 +15,13 @@ export interface FocusOption {
   status: OptionStatus;
   /** 各観点 1〜5 */
   scores: Scores;
+  /** 対応済にした日 YYYY-MM-DD（対応済のときだけ） */
+  doneDate: string | null;
   createdAt: number;
 }
 
-/** continue=続ける / swap=入れ替える（候補に戻す） / stop=やめる */
-export type Decision = 'continue' | 'swap' | 'stop';
+/** continue=続ける / swap=入れ替える（候補に戻す） / stop=やめる / done=完了（対応済にする） */
+export type Decision = 'continue' | 'swap' | 'stop' | 'done';
 
 export interface FocusRef {
   id: string;

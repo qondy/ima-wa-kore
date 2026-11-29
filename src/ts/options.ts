@@ -37,12 +37,14 @@ export const DECISION_LABEL: Record<Decision, string> = {
   continue: '続ける',
   swap: '入れ替える',
   stop: 'やめる',
+  done: '完了',
 };
 
 export const DECISION_DESC: Record<Decision, string> = {
   continue: '次の期間も集中する',
   swap: 'いったん候補に戻す',
   stop: 'もう追いかけない',
+  done: '対応済にする',
 };
 
 /** 思いつかないときのヒント */

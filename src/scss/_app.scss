@@ -630,6 +630,39 @@
     gap: 4px;
     margin-top: $spacing-sm;
   }
+
+  &__foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: $spacing-sm;
+  }
+
+  // 期間中に完了したもの（記録は残したまま、やり終えたことがわかるように）
+  &.is-finished {
+    background: $color-primary-soft;
+    border-color: $color-primary-soft;
+
+    .item-card__title {
+      color: $color-primary-ink;
+    }
+  }
+}
+
+// 対応済（やり終えたこと）
+.done-pill {
+  display: inline-block;
+  font-size: $font-size-xs;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  color: $color-primary-ink;
+  background: $color-primary-soft;
+  border: 1px solid rgba($color-primary, 0.35);
+
+  &::before {
+    content: '✓ ';
+  }
 }
 
 // 過去の日もタップで付け外しできるドット
@@ -884,8 +917,12 @@
 
 .decision-options {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
+
+  @media (max-width: 400px) {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .decision-btn {
@@ -933,6 +970,13 @@
     .decision-btn__label { color: $color-swap; }
   }
 
+  &--done.is-active {
+    border-color: $color-primary-ink;
+    background: $color-primary-soft;
+
+    .decision-btn__label { color: $color-primary-ink; }
+  }
+
   &--stop.is-active {
     border-color: #3d4647;
     background: #dfe3e3;
@@ -970,6 +1014,11 @@
   &--stop {
     color: #4f5a5b;
     background: $color-stop-soft;
+  }
+
+  &--done {
+    color: $color-primary-ink;
+    background: $color-primary-soft;
   }
 }
 
