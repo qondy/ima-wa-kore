@@ -318,6 +318,27 @@
     </div>
   </div>
 
+  <!-- 今日はこれ -->
+  <div id="today-modal-overlay" class="dialog-overlay">
+    <div class="modal">
+      <div class="modal__head">
+        <div class="modal__title">今日はこれ</div>
+        <button type="button" id="btn-today-close" class="modal__close" aria-label="閉じる">&times;</button>
+      </div>
+      <p class="modal__summary">集中していることの中から、今日手をつけるものを1つだけ選びます。</p>
+      <p class="field__label">今日はどれ？</p>
+      <div id="today-picks" class="pick-list" role="radiogroup"></div>
+      <div class="field">
+        <label class="field__label" for="input-today-step">今日の一歩<span class="field__hint">任意・小さくてOK</span></label>
+        <input type="text" id="input-today-step" maxlength="60" autocomplete="off">
+      </div>
+      <div class="modal__actions">
+        <button type="button" id="btn-today-cancel" class="btn btn--ghost">キャンセル</button>
+        <button type="button" id="btn-today-save" class="btn btn--primary" disabled>今日はこれにする</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 確認ダイアログ（カスタムUI） -->
   <div id="confirm-dialog-overlay" class="dialog-overlay">
     <div class="dialog">

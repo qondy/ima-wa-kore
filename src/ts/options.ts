@@ -74,3 +74,14 @@ export const FOUND_EXAMPLES = [
 
 /** 保留がこの件数以上たまったら、リセットをすすめる */
 export const RESET_SUGGEST_COUNT = 5;
+
+/** 今日はこれ：今日の一歩の最大文字数 */
+export const TODAY_STEP_MAX = 60;
+
+/** 今日の一歩の例（入力欄のプレースホルダーに順番に出す） */
+export const TODAY_STEP_EXAMPLES = [
+  '例：15分だけ手をつける',
+  '例：最初の1行だけ書く',
+  '例：必要なものを1つ調べる',
+  '例：机の上だけ片付ける',
+];

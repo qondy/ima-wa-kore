@@ -2,8 +2,8 @@ import {
   collection, doc, onSnapshot, setDoc, addDoc, deleteDoc, deleteField, serverTimestamp, writeBatch,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { FocusOption, OptionStatus, Period, Decision, Scores, FocusRef, BlankSlot, SlotTime, SlotResult } from './types';
-import { SCORE_AXES, CATEGORIES, SLOT_TIMES, defaultScores } from './options';
+import { FocusOption, OptionStatus, Period, Decision, Scores, FocusRef, BlankSlot, SlotTime, SlotResult, TodayPick } from './types';
+import { SCORE_AXES, CATEGORIES, SLOT_TIMES, TODAY_STEP_MAX, defaultScores } from './options';
 
 const STATUSES: OptionStatus[] = ['pool', 'hold', 'dropped', 'done'];
 const DECISIONS: Decision[] = ['continue', 'swap', 'stop', 'done'];
@@ -128,6 +128,14 @@ export function subscribePeriods(
           if (set.size) checks.set(date, set);
         });
       }
+      const today = new Map<string, TodayPick>();
+      if (data.today && typeof data.today === 'object') {
+        Object.entries(data.today as Record<string, unknown>).forEach(([date, v]) => {
+          const pick = v as { id?: unknown; step?: unknown } | null;
+          if (!DATE_RE.test(date) || !pick || typeof pick.id !== 'string') return;
+          today.set(date, { id: pick.id, step: str(pick.step).slice(0, TODAY_STEP_MAX) });
+        });
+      }
       const decisions: Partial<Record<string, Decision>> = {};
       if (data.decisions && typeof data.decisions === 'object') {
         Object.entries(data.decisions as Record<string, unknown>).forEach(([id, v]) => {
@@ -140,6 +148,7 @@ export function subscribePeriods(
         days: typeof data.days === 'number' && data.days > 0 ? Math.floor(data.days) : 7,
         focus,
         checks,
+        today,
         heldTitles: Array.isArray(data.heldTitles) ? data.heldTitles.filter((t: unknown) => typeof t === 'string') : [],
         status: data.status === 'reviewed' ? 'reviewed' : 'active',
         decisions,
@@ -205,6 +214,14 @@ export async function joinFocus(uid: string, periodId: string, input: JoinInput)
 export function setCheck(uid: string, periodId: string, date: string, optionId: string, on: boolean): Promise<void> {
   return setDoc(periodDoc(uid, periodId), {
     checks: { [date]: { [optionId]: on ? true : deleteField() } },
+    updatedAt: serverTimestamp(),
+  }, { merge: true });
+}
+
+/** 今日はこれを決める（null で取り消し） */
+export function setTodayPick(uid: string, periodId: string, date: string, pick: TodayPick | null): Promise<void> {
+  return setDoc(periodDoc(uid, periodId), {
+    today: { [date]: pick ? { id: pick.id, step: pick.step.slice(0, TODAY_STEP_MAX) } : deleteField() },
     updatedAt: serverTimestamp(),
   }, { merge: true });
 }

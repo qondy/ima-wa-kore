@@ -5,11 +5,12 @@ import { submitFeedback } from './feedback';
 import { todayKey, labelOf, addDays, weekStartOf } from './dates';
 import {
   CATEGORIES, SCORE_AXES, SCORE_MAX, PERIOD_OPTIONS, MAX_FOCUS, DECISION_LABEL, DECISION_DESC, HINTS,
-  SLOT_TIMES, SLOT_RESULT_LABEL, FOUND_EXAMPLES, RESET_SUGGEST_COUNT, defaultScores, totalScore,
+  SLOT_TIMES, SLOT_RESULT_LABEL, FOUND_EXAMPLES, RESET_SUGGEST_COUNT, TODAY_STEP_MAX, TODAY_STEP_EXAMPLES,
+  defaultScores, totalScore,
 } from './options';
 import {
   subscribeOptions, subscribePeriods, createOption, updateOption, setOptionStatus, completeOption, deleteOption,
-  startPeriod, setCheck, reviewPeriod, deletePeriod, releaseOptions, joinFocus,
+  startPeriod, setCheck, setTodayPick, reviewPeriod, deletePeriod, releaseOptions, joinFocus,
   subscribeSlots, setSlot, recordSlot, deleteSlot,
 } from './store';
 import { periodEnd, dayNumber, isOver, periodDates, doneDays, elapsedDays, rate, periodRate, shortLabel } from './stats';
@@ -99,6 +100,11 @@ const slotResults = $('slot-results');
 const inputSlotFound = $<HTMLTextAreaElement>('input-slot-found');
 const btnSlotReviewSave = $<HTMLButtonElement>('btn-slot-review-save');
 
+const todayOverlay = $('today-modal-overlay');
+const todayPicks = $('today-picks');
+const inputTodayStep = $<HTMLInputElement>('input-today-step');
+const btnTodaySave = $<HTMLButtonElement>('btn-today-save');
+
 const joinOverlay = $('join-modal-overlay');
 const joinSummary = $('join-summary');
 const joinSwap = $('join-swap');
@@ -153,6 +159,7 @@ interface State {
   resetIds: Set<string>;
   joinId: string | null;
   joinSwapId: string | null;
+  todayPickId: string | null;
   pending: Set<string>;
   confirmAction: (() => Promise<void>) | null;
 }
@@ -183,6 +190,7 @@ const state: State = {
   resetIds: new Set(),
   joinId: null,
   joinSwapId: null,
+  todayPickId: null,
   pending: new Set(),
   confirmAction: null,
 };
@@ -327,6 +335,8 @@ function renderNow(): void {
   head.appendChild(meta);
   if (over) head.appendChild(button('見直す', 'btn btn--primary btn--block', () => openReviewModal(p.id)));
   nowContent.appendChild(head);
+  if (!over) nowContent.appendChild(todayCard(p, today));
+  const todayPick = !over ? currentTodayPick(p, today) : null;
 
   // 集中していること
   const list = document.createElement('div');
@@ -340,11 +350,13 @@ function renderNow(): void {
     const opt = findOption(f.id);
     const finished = opt?.status === 'done';
     if (finished) card.classList.add('is-finished');
+    if (todayPick?.id === f.id) card.classList.add('is-today-pick');
     if (opt) {
       const head = document.createElement('div');
       head.className = 'item-card__head';
       head.appendChild(textEl('span', 'item-card__badge', opt.category));
       if (finished) head.appendChild(textEl('span', 'done-pill', '対応済'));
+      else if (todayPick?.id === f.id) head.appendChild(textEl('span', 'today-pill', '今日はこれ'));
       body.appendChild(head);
     }
     body.appendChild(textEl('p', 'item-card__title', focusTitle(f)));
@@ -432,6 +444,129 @@ function renderNow(): void {
 
   nowContent.appendChild(slotCard());
 }
+
+// ============================================================
+// 今日はこれ（集中先から今日の1つを選び、小さな一歩を書いておく）
+// ============================================================
+/** 今日はこれ（対応済になった・集中から外れたものは無効） */
+function currentTodayPick(p: Period, date: string): { id: string; step: string } | null {
+  const pick = p.today.get(date);
+  if (!pick || !p.focus.some((f) => f.id === pick.id)) return null;
+  if (findOption(pick.id)?.status === 'done') return null;
+  return pick;
+}
+
+/** 今日はこれに選べる集中先（対応済は除く） */
+const todayCandidates = (p: Period): { id: string; title: string }[] =>
+  p.focus.filter((f) => findOption(f.id)?.status !== 'done');
+
+function todayCard(p: Period, today: string): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'today-card';
+  card.appendChild(textEl('p', 'today-card__label', '今日はこれ'));
+  const pick = currentTodayPick(p, today);
+  const candidates = todayCandidates(p);
+
+  if (!pick) {
+    if (!candidates.length) {
+      card.appendChild(textEl('p', 'today-card__desc', '集中していたことは、すべて対応済です。おつかれさまでした！'));
+      return card;
+    }
+    card.appendChild(textEl('p', 'today-card__title', '今日はどれに手をつけますか？'));
+    card.appendChild(textEl('p', 'today-card__desc', '1つだけ選んで、今日やる小さな一歩を決めておくと、迷わず始められます。'));
+    card.appendChild(button('今日のこれを決める', 'btn btn--primary btn--sm', () => openTodayModal()));
+    return card;
+  }
+
+  const f = p.focus.find((x) => x.id === pick.id);
+  const doneToday = p.checks.get(today)?.has(pick.id) ?? false;
+  if (doneToday) card.classList.add('is-done');
+  card.appendChild(textEl('p', 'today-card__title', f ? focusTitle(f) : ''));
+  if (pick.step) card.appendChild(textEl('p', 'today-card__step', pick.step));
+  if (doneToday) card.appendChild(textEl('p', 'today-card__desc', '今日のこれ、できました。いい一日です！'));
+  const actions = document.createElement('div');
+  actions.className = 'today-card__actions';
+  const doneBtn = button(doneToday ? '✓ できた' : 'できた！', `check-btn${doneToday ? ' is-done' : ''}`, () => toggleCheck(p, today, pick.id));
+  doneBtn.setAttribute('aria-pressed', String(doneToday));
+  doneBtn.disabled = state.pending.has(`check:${p.id}:${today}:${pick.id}`);
+  actions.appendChild(doneBtn);
+  const change = button('変える', 'btn btn--ghost btn--sm', () => openTodayModal());
+  change.disabled = state.pending.has('today');
+  actions.appendChild(change);
+  card.appendChild(actions);
+  return card;
+}
+
+function openTodayModal(): void {
+  const p = activePeriod();
+  const today = todayKey();
+  if (!p || isOver(p, today)) return;
+  const pick = currentTodayPick(p, today);
+  const candidates = todayCandidates(p);
+  // まだ決めていなければ、今日まだ手をつけていないものを先に選んでおく
+  state.todayPickId = pick?.id
+    ?? candidates.find((f) => !(p.checks.get(today)?.has(f.id)))?.id
+    ?? candidates[0]?.id ?? null;
+  inputTodayStep.value = pick?.step ?? '';
+  inputTodayStep.placeholder = TODAY_STEP_EXAMPLES[new Date().getDate() % TODAY_STEP_EXAMPLES.length];
+  renderTodayModal();
+  openOverlay(todayOverlay);
+}
+
+function renderTodayModal(): void {
+  const p = activePeriod();
+  if (!p) {
+    closeOverlay(todayOverlay);
+    return;
+  }
+  const today = todayKey();
+  todayPicks.innerHTML = '';
+  todayCandidates(p).forEach((f) => {
+    const checked = state.todayPickId === f.id;
+    const label = document.createElement('label');
+    label.className = `pick-item${checked ? ' is-checked' : ''}`;
+    const rb = document.createElement('input');
+    rb.type = 'radio';
+    rb.name = 'today-pick';
+    rb.checked = checked;
+    rb.addEventListener('change', () => {
+      state.todayPickId = f.id;
+      renderTodayModal();
+    });
+    const body = document.createElement('span');
+    body.className = 'pick-item__body';
+    const meta = textEl('span', 'pick-item__meta', p.checks.get(today)?.has(f.id) ? '今日はもう手をつけた' : `手をつけた日 ${doneDays(p, f.id)}日`);
+    meta.style.display = 'block';
+    body.append(textEl('span', 'pick-item__title', focusTitle(f)), meta);
+    label.append(rb, body);
+    todayPicks.appendChild(label);
+  });
+  btnTodaySave.disabled = !state.todayPickId || state.pending.has('today');
+}
+
+btnTodaySave.addEventListener('click', () => {
+  if (!state.uid) return;
+  const uid = state.uid;
+  const p = activePeriod();
+  const today = todayKey();
+  const id = state.todayPickId;
+  if (!p || !id || !todayCandidates(p).some((f) => f.id === id)) return;
+  const step = inputTodayStep.value.trim().slice(0, TODAY_STEP_MAX);
+  void withLock('today', async () => {
+    await setTodayPick(uid, p.id, today, { id, step });
+    closeOverlay(todayOverlay);
+    state.todayPickId = null;
+    track('today_pick', { has_step: step ? 'yes' : 'no' });
+    showToast('今日はこれ！');
+  });
+});
+
+const closeTodayModal = (): void => {
+  closeOverlay(todayOverlay);
+  state.todayPickId = null;
+};
+$('btn-today-close').addEventListener('click', closeTodayModal);
+$('btn-today-cancel').addEventListener('click', closeTodayModal);
 
 // ============================================================
 // 空きスロット（週に1枠、予定を入れない時間）
@@ -1116,6 +1251,7 @@ function renderAll(): void {
   if (resetOverlay.classList.contains('is-open')) renderResetModal();
   if (reviewOverlay.classList.contains('is-open')) renderReviewModal();
   if (joinOverlay.classList.contains('is-open')) renderJoinModal();
+  if (todayOverlay.classList.contains('is-open')) renderTodayModal();
 }
 
 // ============================================================
@@ -1481,7 +1617,7 @@ const closeResetModal = (): void => closeOverlay(resetOverlay);
 $('btn-reset-close').addEventListener('click', closeResetModal);
 $('btn-reset-cancel').addEventListener('click', closeResetModal);
 
-[optionOverlay, startOverlay, reviewOverlay, slotOverlay, slotReviewOverlay, resetOverlay, joinOverlay, feedbackOverlay].forEach((overlay) => {
+[optionOverlay, startOverlay, reviewOverlay, slotOverlay, slotReviewOverlay, resetOverlay, joinOverlay, todayOverlay, feedbackOverlay].forEach((overlay) => {
   overlay.addEventListener('click', (e) => {
     if (e.target !== overlay) return;
     closeOverlay(overlay);
@@ -1492,7 +1628,7 @@ $('btn-reset-cancel').addEventListener('click', closeResetModal);
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  [optionOverlay, startOverlay, reviewOverlay, slotOverlay, slotReviewOverlay, resetOverlay, joinOverlay, feedbackOverlay, confirmOverlay]
+  [optionOverlay, startOverlay, reviewOverlay, slotOverlay, slotReviewOverlay, resetOverlay, joinOverlay, todayOverlay, feedbackOverlay, confirmOverlay]
     .forEach((o) => closeOverlay(o));
   state.reviewId = null;
   state.slotReviewWeek = null;

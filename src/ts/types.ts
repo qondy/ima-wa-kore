@@ -29,6 +29,13 @@ export interface FocusRef {
   title: string;
 }
 
+/** 今日はこれ：その日に手をつける集中先と、今日やる小さな一歩 */
+export interface TodayPick {
+  id: string;
+  /** 今日の一歩（任意・ひとこと） */
+  step: string;
+}
+
 /** users/{uid}/periods/{id} */
 export interface Period {
   id: string;
@@ -39,6 +46,8 @@ export interface Period {
   focus: FocusRef[];
   /** 日付 YYYY-MM-DD → 手をつけた候補IDの集合 */
   checks: Map<string, Set<string>>;
+  /** 日付 YYYY-MM-DD → その日の「今日はこれ」（集中先の1つと、今日の一歩） */
+  today: Map<string, TodayPick>;
   /** 保留にした候補のタイトル（手放したことを見える形で残す） */
   heldTitles: string[];
   status: 'active' | 'reviewed';
