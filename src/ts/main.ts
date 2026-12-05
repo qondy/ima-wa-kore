@@ -5,11 +5,11 @@ import { submitFeedback } from './feedback';
 import { todayKey, labelOf, addDays, weekStartOf } from './dates';
 import {
   CATEGORIES, SCORE_AXES, SCORE_MAX, PERIOD_OPTIONS, MAX_FOCUS, DECISION_LABEL, DECISION_DESC, HINTS,
-  SLOT_TIMES, SLOT_RESULT_LABEL, FOUND_EXAMPLES, RESET_SUGGEST_COUNT, TODAY_STEP_MAX, TODAY_STEP_EXAMPLES,
+  SLOT_TIMES, SLOT_RESULT_LABEL, FOUND_EXAMPLES, RESET_SUGGEST_COUNT, TODAY_STEP_MAX, TODAY_STEP_EXAMPLES, MEMO_MAX,
   defaultScores, totalScore,
 } from './options';
 import {
-  subscribeOptions, subscribePeriods, createOption, updateOption, setOptionStatus, completeOption, deleteOption,
+  subscribeOptions, subscribePeriods, createOption, updateOption, setOptionStatus, completeOption, updateOptionMemo, deleteOption,
   startPeriod, setCheck, setTodayPick, reviewPeriod, deletePeriod, releaseOptions, joinFocus,
   subscribeSlots, setSlot, recordSlot, deleteSlot,
 } from './store';
@@ -101,6 +101,11 @@ const inputSlotFound = $<HTMLTextAreaElement>('input-slot-found');
 const btnSlotReviewSave = $<HTMLButtonElement>('btn-slot-review-save');
 
 const todayOverlay = $('today-modal-overlay');
+const memoOverlay = $('memo-modal-overlay');
+const memoTarget = $('memo-target');
+const inputFocusMemo = $<HTMLTextAreaElement>('input-focus-memo');
+const memoCount = $('memo-count');
+const btnMemoSave = $<HTMLButtonElement>('btn-memo-save');
 const todayPicks = $('today-picks');
 const inputTodayStep = $<HTMLInputElement>('input-today-step');
 const btnTodaySave = $<HTMLButtonElement>('btn-today-save');
@@ -378,15 +383,29 @@ function renderNow(): void {
       dots.appendChild(dot);
     });
     body.appendChild(dots);
-    if (opt && !over) {
+    if (opt?.memo) {
+      const memo = document.createElement('div');
+      memo.className = 'focus-card__memo';
+      memo.appendChild(textEl('span', 'focus-card__memo-label', 'メモ'));
+      memo.appendChild(textEl('p', 'item-card__memo', opt.memo));
+      body.appendChild(memo);
+    }
+    if (opt) {
       const busyOpt = state.pending.has(`option:${opt.id}`);
-      const toggle = finished
-        ? button('対応済を取り消す', 'btn btn--ghost btn--sm', () => changeStatus(opt, 'pool', '対応済を取り消しました'))
-        : button('✓ 完了した', 'btn btn--ghost btn--sm', () => markDone(opt));
-      toggle.disabled = busyOpt;
       const row = document.createElement('div');
       row.className = 'focus-card__foot';
-      row.appendChild(toggle);
+      const memoBtn = button(opt.memo ? 'メモを書きかえる' : '＋ メモ', 'btn btn--ghost btn--sm', () => openMemoModal(opt.id));
+      const editBtn = button('編集', 'btn btn--ghost btn--sm', () => openOptionModal(opt.id));
+      memoBtn.disabled = busyOpt;
+      editBtn.disabled = busyOpt;
+      row.append(memoBtn, editBtn);
+      if (!over) {
+        const toggle = finished
+          ? button('対応済を取り消す', 'btn btn--ghost btn--sm', () => changeStatus(opt, 'pool', '対応済を取り消しました'))
+          : button('✓ 完了した', 'btn btn--ghost btn--sm', () => markDone(opt));
+        toggle.disabled = busyOpt;
+        row.appendChild(toggle);
+      }
       body.appendChild(row);
     }
     card.appendChild(body);
@@ -1353,6 +1372,58 @@ optionForm.addEventListener('submit', (e) => {
 });
 
 const closeOptionModal = (): void => closeOverlay(optionOverlay);
+
+// ============================================================
+// 集中していることのメモ
+// ============================================================
+let memoTargetId: string | null = null;
+
+function updateMemoCount(): void {
+  memoCount.textContent = String(inputFocusMemo.value.length);
+}
+
+function openMemoModal(id: string): void {
+  const o = findOption(id);
+  if (!o) return;
+  memoTargetId = o.id;
+  memoTarget.textContent = `「${o.title}」のメモ`;
+  inputFocusMemo.value = o.memo;
+  updateMemoCount();
+  openOverlay(memoOverlay);
+  window.setTimeout(() => {
+    inputFocusMemo.focus();
+    inputFocusMemo.setSelectionRange(inputFocusMemo.value.length, inputFocusMemo.value.length);
+  }, 50);
+}
+
+inputFocusMemo.addEventListener('input', updateMemoCount);
+
+btnMemoSave.addEventListener('click', () => {
+  if (!state.uid || !memoTargetId) return;
+  const uid = state.uid;
+  const id = memoTargetId;
+  const o = findOption(id);
+  if (!o) {
+    closeOverlay(memoOverlay);
+    return;
+  }
+  const memo = inputFocusMemo.value.trim().slice(0, MEMO_MAX);
+  if (memo === o.memo) {
+    closeOverlay(memoOverlay);
+    return;
+  }
+  btnMemoSave.disabled = true;
+  void withLock(`option:${id}`, async () => {
+    await updateOptionMemo(uid, id, memo);
+    track('focus_memo', { action: memo ? (o.memo ? 'edit' : 'add') : 'clear' });
+    closeOverlay(memoOverlay);
+    showToast(memo ? 'メモを保存しました' : 'メモを消しました');
+  }).finally(() => { btnMemoSave.disabled = false; });
+});
+
+const closeMemoModal = (): void => closeOverlay(memoOverlay);
+$('btn-memo-close').addEventListener('click', closeMemoModal);
+$('btn-memo-cancel').addEventListener('click', closeMemoModal);
 $('btn-option-close').addEventListener('click', closeOptionModal);
 $('btn-option-cancel').addEventListener('click', closeOptionModal);
 
@@ -1617,7 +1688,7 @@ const closeResetModal = (): void => closeOverlay(resetOverlay);
 $('btn-reset-close').addEventListener('click', closeResetModal);
 $('btn-reset-cancel').addEventListener('click', closeResetModal);
 
-[optionOverlay, startOverlay, reviewOverlay, slotOverlay, slotReviewOverlay, resetOverlay, joinOverlay, todayOverlay, feedbackOverlay].forEach((overlay) => {
+[optionOverlay, startOverlay, reviewOverlay, slotOverlay, slotReviewOverlay, resetOverlay, joinOverlay, todayOverlay, memoOverlay, feedbackOverlay].forEach((overlay) => {
   overlay.addEventListener('click', (e) => {
     if (e.target !== overlay) return;
     closeOverlay(overlay);
@@ -1628,7 +1699,7 @@ $('btn-reset-cancel').addEventListener('click', closeResetModal);
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  [optionOverlay, startOverlay, reviewOverlay, slotOverlay, slotReviewOverlay, resetOverlay, joinOverlay, todayOverlay, feedbackOverlay, confirmOverlay]
+  [optionOverlay, startOverlay, reviewOverlay, slotOverlay, slotReviewOverlay, resetOverlay, joinOverlay, todayOverlay, memoOverlay, feedbackOverlay, confirmOverlay]
     .forEach((o) => closeOverlay(o));
   state.reviewId = null;
   state.slotReviewWeek = null;

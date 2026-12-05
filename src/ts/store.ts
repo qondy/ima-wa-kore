@@ -81,6 +81,11 @@ export function updateOption(uid: string, id: string, input: OptionInput): Promi
   return setDoc(optionDoc(uid, id), { ...input, updatedAt: serverTimestamp() }, { merge: true });
 }
 
+/** メモだけを書きかえる（集中カードからのひとことメモ用） */
+export function updateOptionMemo(uid: string, id: string, memo: string): Promise<void> {
+  return setDoc(optionDoc(uid, id), { memo, updatedAt: serverTimestamp() }, { merge: true });
+}
+
 export function setOptionStatus(uid: string, id: string, status: OptionStatus): Promise<void> {
   return setDoc(optionDoc(uid, id), { status, doneDate: null, updatedAt: serverTimestamp() }, { merge: true });
 }

@@ -633,8 +633,30 @@
 
   &__foot {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
+    gap: 6px;
     margin-top: $spacing-sm;
+  }
+
+  // 集中していることのメモ（進め方・気づき）
+  &__memo {
+    margin-top: $spacing-sm;
+    padding: 8px 10px;
+    border-left: 3px solid $color-primary;
+    background: rgba(0, 0, 0, 0.03);
+    border-radius: 0 6px 6px 0;
+
+    .item-card__memo {
+      margin-top: 2px;
+      color: $color-text;
+    }
+  }
+
+  &__memo-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: $color-primary;
   }
 
   // 期間中に完了したもの（記録は残したまま、やり終えたことがわかるように）
@@ -1442,4 +1464,16 @@ details.held-box {
 .focus-card.is-today-pick {
   border-color: $color-primary;
   box-shadow: inset 4px 0 0 $color-primary;
+}
+
+// メモ入力
+.memo-textarea {
+  min-height: 140px;
+}
+
+.field__count {
+  margin-top: 4px;
+  font-size: 12px;
+  color: $color-text-muted;
+  text-align: right;
 }

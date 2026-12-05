@@ -198,7 +198,7 @@
       </div>
       <div class="field">
         <label class="field__label" for="input-memo">メモ<span class="field__hint">任意・気になっている理由など</span></label>
-        <textarea id="input-memo" maxlength="200" placeholder="例：来年の春までに取りたい"></textarea>
+        <textarea id="input-memo" maxlength="500" placeholder="例：来年の春までに取りたい"></textarea>
       </div>
       <div class="modal__actions">
         <button type="button" id="btn-option-cancel" class="btn btn--ghost">キャンセル</button>
@@ -335,6 +335,26 @@
       <div class="modal__actions">
         <button type="button" id="btn-today-cancel" class="btn btn--ghost">キャンセル</button>
         <button type="button" id="btn-today-save" class="btn btn--primary" disabled>今日はこれにする</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 集中していることのメモ -->
+  <div id="memo-modal-overlay" class="dialog-overlay">
+    <div class="modal">
+      <div class="modal__head">
+        <div class="modal__title">メモ</div>
+        <button type="button" id="btn-memo-close" class="modal__close" aria-label="閉じる">&times;</button>
+      </div>
+      <p class="modal__summary" id="memo-target"></p>
+      <div class="field">
+        <label class="field__label" for="input-focus-memo">メモ<span class="field__hint">進め方・気づき・次にやることなど</span></label>
+        <textarea id="input-focus-memo" class="memo-textarea" maxlength="500" placeholder="例：まずは見本を3つ集める。午前中のほうが進む"></textarea>
+        <p class="field__count"><span id="memo-count">0</span> / 500</p>
+      </div>
+      <div class="modal__actions">
+        <button type="button" id="btn-memo-cancel" class="btn btn--ghost">キャンセル</button>
+        <button type="button" id="btn-memo-save" class="btn btn--primary">保存する</button>
       </div>
     </div>
   </div>
