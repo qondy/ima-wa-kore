@@ -17,6 +17,7 @@ import { periodEnd, dayNumber, isOver, periodDates, doneDays, elapsedDays, rate,
 import { FocusOption, Period, Decision, Scores, OptionStatus, BlankSlot, SlotTime, SlotResult } from './types';
 import { initClickTracking, track } from './analytics';
 import { buildJourney, chronological, daysBetween, JourneyItem } from './journey';
+import { createMonthCalendar, MonthCalendar } from './monthCalendar';
 
 initClickTracking();
 
@@ -1112,6 +1113,27 @@ function renderHistory(): void {
 // ============================================================
 // これまで集中したこと（始めた頃といまを比べる）
 // ============================================================
+let monthCalendar: MonthCalendar | null = null;
+
+/** 手をつけた日を月カレンダーに表示（その日に手をつけた集中先の数で色の濃さが変わる） */
+function renderCalendar(): void {
+  if (!monthCalendar) {
+    monthCalendar = createMonthCalendar($('month-calendar'), {
+      unit: 'つ',
+      summaryLabel: '手をつけた日',
+      ariaLabel: '集中先に手をつけた日のカレンダー',
+    });
+  }
+  const counts = new Map<string, number>();
+  state.periods.forEach((p) => {
+    p.checks.forEach((ids, date) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !ids.size) return;
+      counts.set(date, (counts.get(date) ?? 0) + ids.size);
+    });
+  });
+  monthCalendar.update(counts);
+}
+
 function renderHistoryView(): void {
   historyView.innerHTML = '';
   ([['periods', '期間ごと'], ['journey', '集中したこと一覧']] as [HistoryView, string][]).forEach(([key, label]) => {
@@ -1261,6 +1283,7 @@ function renderAll(): void {
   renderNow();
   renderPool();
   renderHistory();
+  renderCalendar();
   renderSlotHistory();
   renderHistoryView();
   renderJourney();
