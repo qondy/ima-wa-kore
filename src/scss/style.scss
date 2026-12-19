@@ -3,6 +3,9 @@
 @import 'base';
 @import 'app';
 
+$cal-color: $color-primary;
+@import 'month-calendar';
+
 /* iOS Safari: inputへのフォーカス時の自動拡大を防ぐ(16px未満だと発生) */
 @media (max-width: 480px) {
   input, textarea, select {

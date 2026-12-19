@@ -1,0 +1,100 @@
+// ===== 月カレンダー（記録した日に色がつく・SVG） =====
+// 使う側で $cal-color（ブランドカラー）を定義してから @import する
+.month-cal {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 16px;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  &__title {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  &__nav {
+    min-width: 40px;
+    min-height: 36px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: $cal-color;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: rgba($cal-color, 0.1);
+    }
+
+    &:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+  }
+
+  &__svg {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    height: auto;
+    margin: 0 auto;
+  }
+
+  &__weekday {
+    font-size: 12px;
+    fill: #8a8f98;
+  }
+
+  &__cell {
+    fill: #f3f4f6;
+  }
+
+  &__num {
+    font-size: 13px;
+    fill: #4b5563;
+  }
+
+  &__day--lv1 &__cell {
+    fill: rgba($cal-color, 0.3);
+  }
+
+  &__day--lv1 &__num {
+    fill: #1f2937;
+  }
+
+  &__day--lv2 &__cell {
+    fill: rgba($cal-color, 0.6);
+  }
+
+  &__day--lv2 &__num {
+    fill: #ffffff;
+  }
+
+  &__day--lv3 &__cell {
+    fill: $cal-color;
+  }
+
+  &__day--lv3 &__num {
+    fill: #ffffff;
+    font-weight: 700;
+  }
+
+  &__day.is-today &__cell {
+    stroke: $cal-color;
+    stroke-width: 2.5;
+  }
+
+  &__summary {
+    margin-top: 8px;
+    font-size: 13px;
+    color: #4b5563;
+    text-align: right;
+  }
+}
